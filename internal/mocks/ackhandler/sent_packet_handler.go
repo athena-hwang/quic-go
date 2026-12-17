@@ -565,6 +565,18 @@ func (c *MockSentPacketHandlerSentPacketCall) DoAndReturn(f func(monotime.Time, 
 	return c
 }
 
+// SetCongestionControl mocks base method.
+func (m *MockSentPacketHandler) SetCongestionControl(enabled bool) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetCongestionControl", enabled)
+}
+
+// SetCongestionControl indicates an expected call of SetCongestionControl.
+func (mr *MockSentPacketHandlerMockRecorder) SetCongestionControl(enabled any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetCongestionControl", reflect.TypeOf((*MockSentPacketHandler)(nil).SetCongestionControl), enabled)
+}
+
 // SetMaxDatagramSize mocks base method.
 func (m *MockSentPacketHandler) SetMaxDatagramSize(count protocol.ByteCount) {
 	m.ctrl.T.Helper()

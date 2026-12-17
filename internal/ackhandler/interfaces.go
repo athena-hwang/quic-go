@@ -36,4 +36,8 @@ type SentPacketHandler interface {
 	OnLossDetectionTimeout(now monotime.Time) error
 
 	MigratedPath(now monotime.Time, initialMaxPacketSize protocol.ByteCount)
+
+	// SetCongestionControl turns congestion control on or off (tsubasa fork).
+	// Safe to call from any goroutine.
+	SetCongestionControl(enabled bool)
 }

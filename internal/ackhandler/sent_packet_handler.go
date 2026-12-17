@@ -3,6 +3,7 @@ package ackhandler
 import (
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go/internal/congestion"
@@ -116,6 +117,10 @@ type sentPacketHandler struct {
 	rttStats   *utils.RTTStats
 	connStats  *utils.ConnectionStats
 
+	// noCC bypasses congestion control (tsubasa fork); it outlives the
+	// controller, which MigratedPath replaces.
+	noCC *atomic.Bool
+
 	// The number of times a PTO has been sent without receiving an ack.
 	ptoCount uint32
 	ptoMode  SendMode
@@ -138,6 +143,10 @@ type sentPacketHandler struct {
 
 var _ SentPacketHandler = &sentPacketHandler{}
 
+// SetCongestionControl turns congestion control on or off for this connection
+// (tsubasa fork). Safe to call from any goroutine.
+func (h *sentPacketHandler) SetCongestionControl(enabled bool) { h.noCC.Store(!enabled) }
+
 // clientAddressValidated indicates whether the address was validated beforehand by an address validation token.
 // If the address was validated, the amplification limit doesn't apply. It has no effect for a client.
 func NewSentPacketHandler(
@@ -152,7 +161,9 @@ func NewSentPacketHandler(
 	qlogger qlogwriter.Recorder,
 	logger utils.Logger,
 ) SentPacketHandler {
-	congestion := congestion.NewSendAlgorithm(rttStats, initialMaxDatagramSize, qlogger)
+	noCC := new(atomic.Bool)
+	noCC.Store(congestion.DefaultNoCC())
+	congestion := congestion.NewSendAlgorithm(rttStats, initialMaxDatagramSize, qlogger, noCC)
 
 	h := &sentPacketHandler{
 		peerCompletedAddressValidation: pers == protocol.PerspectiveServer,
@@ -172,6 +183,7 @@ func NewSentPacketHandler(
 		rttStats:           rttStats,
 		connStats:          connStats,
 		congestion:         congestion,
+		noCC:               noCC,
 		ignorePacketsBelow: ignorePacketsBelow,
 		perspective:        pers,
 		qlogger:            qlogger,
@@ -1272,7 +1284,7 @@ func (h *sentPacketHandler) MigratedPath(now monotime.Time, initialMaxDatagramSi
 	for pn := range h.hist.PathProbes() {
 		h.hist.RemovePathProbe(pn)
 	}
-	h.congestion = congestion.NewSendAlgorithm(h.rttStats, initialMaxDatagramSize, h.qlogger)
+	h.congestion = congestion.NewSendAlgorithm(h.rttStats, initialMaxDatagramSize, h.qlogger, h.noCC)
 	h.connStats.CongestionWindow.Store(uint64(h.congestion.GetCongestionWindow()))
 	if h.ecnTracker != nil {
 		h.ecnTracker.MigratedPath(oldPathDrainTime)
