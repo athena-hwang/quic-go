@@ -20,12 +20,13 @@ import (
 // goroutine. This is a local patch for the tsubasa
 // disguise research fork; upstream quic-go exposes no such switch.
 func NewSendAlgorithm(rttStats *utils.RTTStats, initialMaxDatagramSize protocol.ByteCount, qlogger qlogwriter.Recorder, noCC *atomic.Bool) SendAlgorithm {
-	return &switchableSender{cc: NewRenoSender(rttStats, initialMaxDatagramSize, qlogger), none: &noCCSender{maxDatagramSize: initialMaxDatagramSize}, noCC: noCC}
+	return &switchableSender{cc: NewRenoSender(rttStats, initialMaxDatagramSize, qlogger), none: &noCCSender{}, noCC: noCC}
 }
 
 // switchableSender sends through cc, or through none while *noCC is set. The
-// switch is meant to be thrown once (congestion control off for a connection
-// found to be a tunnel); cc is not fed while it is bypassed.
+// switch is meant to be thrown once, to off (a connection found to be a
+// tunnel): cc is not fed while it is bypassed, so turned back on it resumes
+// from the state it had, which the traffic sent meanwhile has made stale.
 type switchableSender struct {
 	cc   SendAlgorithm
 	none *noCCSender
@@ -61,15 +62,13 @@ func (s *switchableSender) OnPacketAcked(pn protocol.PacketNumber, prior protoco
 func (s *switchableSender) OnCongestionEvent(pn protocol.PacketNumber) { s.cur().OnCongestionEvent(pn) }
 func (s *switchableSender) OnSpuriousLoss(pn protocol.PacketNumber)    { s.cur().OnSpuriousLoss(pn) }
 
-// SetMaxDatagramSize goes to both, so either is right-sized when selected.
-func (s *switchableSender) SetMaxDatagramSize(size protocol.ByteCount) {
-	s.cc.SetMaxDatagramSize(size)
-	s.none.SetMaxDatagramSize(size)
-}
+// SetMaxDatagramSize goes to cc whichever is selected, so it is right-sized
+// if it is selected again; none has no use for it.
+func (s *switchableSender) SetMaxDatagramSize(size protocol.ByteCount) { s.cc.SetMaxDatagramSize(size) }
 
 // noCCSender satisfies SendAlgorithm with no congestion control: always ready to
 // send, an effectively infinite window, no pacing, and loss ignored.
-type noCCSender struct{ maxDatagramSize protocol.ByteCount }
+type noCCSender struct{}
 
 var _ SendAlgorithm = &noCCSender{}
 
@@ -82,4 +81,4 @@ func (s *noCCSender) MaybeExitSlowStart()                                       
 func (s *noCCSender) OnPacketAcked(protocol.PacketNumber, protocol.ByteCount)                     {}
 func (s *noCCSender) OnCongestionEvent(protocol.PacketNumber)                                     {}
 func (s *noCCSender) OnSpuriousLoss(protocol.PacketNumber)                                        {}
-func (s *noCCSender) SetMaxDatagramSize(size protocol.ByteCount)                                  { s.maxDatagramSize = size }
+func (s *noCCSender) SetMaxDatagramSize(protocol.ByteCount)                                       {}

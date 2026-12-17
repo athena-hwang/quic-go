@@ -3177,9 +3177,13 @@ func (c *Conn) recordStreamPriorityUpdated(id protocol.StreamID, urgency int8, i
 // SetCongestionControl turns congestion control on or off for this connection
 // (tsubasa fork). Off, the connection never limits, paces or backs off its
 // sending and ignores loss, for a tunnel that does its own loss recovery inside
-// DATAGRAM frames. It may be called at any time, from any goroutine.
+// DATAGRAM frames. It may be called at any time, from any goroutine, and wakes
+// the connection so what the window held back goes out at once. It is meant to
+// be turned off once: turned back on, congestion control resumes from a state
+// the traffic sent meanwhile has made stale.
 func (c *Conn) SetCongestionControl(enabled bool) {
 	c.sentPacketHandler.SetCongestionControl(enabled)
+	c.scheduleSending()
 }
 
 // SendDatagram sends a message using a QUIC datagram, as specified in RFC 9221,
