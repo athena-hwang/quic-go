@@ -1,7 +1,6 @@
 package congestion
 
 import (
-	"os"
 	"sync/atomic"
 
 	"github.com/quic-go/quic-go/internal/monotime"
@@ -9,12 +8,6 @@ import (
 	"github.com/quic-go/quic-go/internal/utils"
 	"github.com/quic-go/quic-go/qlogwriter"
 )
-
-// DefaultNoCC reports whether connections start without congestion control:
-// true when the environment variable TSUBASA_QUIC_NO_CC is "1". Kept for
-// callers of the first version of this patch; new code leaves it unset and
-// turns congestion control off per connection with Conn.SetCongestionControl.
-func DefaultNoCC() bool { return os.Getenv("TSUBASA_QUIC_NO_CC") == "1" }
 
 // NewSendAlgorithm returns the Reno sender behind a switch: while *noCC is true
 // it is bypassed for a no-op controller that never limits or paces sending and
@@ -24,14 +17,10 @@ func DefaultNoCC() bool { return os.Getenv("TSUBASA_QUIC_NO_CC") == "1" }
 // loss and hides that loss from the tunnel -- while other connections of the
 // same process (an HTTP/3 site served to probers) keep ordinary congestion
 // control. noCC is read atomically on every call, so it may be flipped from any
-// goroutine; nil means always Reno. This is a local patch for the tsubasa
+// goroutine. This is a local patch for the tsubasa
 // disguise research fork; upstream quic-go exposes no such switch.
 func NewSendAlgorithm(rttStats *utils.RTTStats, initialMaxDatagramSize protocol.ByteCount, qlogger qlogwriter.Recorder, noCC *atomic.Bool) SendAlgorithm {
-	reno := NewRenoSender(rttStats, initialMaxDatagramSize, qlogger)
-	if noCC == nil {
-		return reno
-	}
-	return &switchableSender{cc: reno, none: &noCCSender{maxDatagramSize: initialMaxDatagramSize}, noCC: noCC}
+	return &switchableSender{cc: NewRenoSender(rttStats, initialMaxDatagramSize, qlogger), none: &noCCSender{maxDatagramSize: initialMaxDatagramSize}, noCC: noCC}
 }
 
 // switchableSender sends through cc, or through none while *noCC is set. The

@@ -161,8 +161,7 @@ func NewSentPacketHandler(
 	qlogger qlogwriter.Recorder,
 	logger utils.Logger,
 ) SentPacketHandler {
-	noCC := new(atomic.Bool)
-	noCC.Store(congestion.DefaultNoCC())
+	noCC := new(atomic.Bool) // congestion control on until SetCongestionControl(false)
 	congestion := congestion.NewSendAlgorithm(rttStats, initialMaxDatagramSize, qlogger, noCC)
 
 	h := &sentPacketHandler{
