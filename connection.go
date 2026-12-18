@@ -501,6 +501,7 @@ var newClientConnection = func(
 		destConnID,
 		params,
 		tlsConf,
+		s.config.GetClientHelloSpec,
 		enable0RTT,
 		s.rttStats,
 		s.qlogger,
@@ -509,7 +510,9 @@ var newClientConnection = func(
 	)
 	s.cryptoStreamHandler = cs
 	s.unpacker = newPacketUnpacker(cs, s.srcConnIDLen)
-	s.packer = newPacketPacker(srcConnID, s.connIDManager.Get, s.cryptoStreamManager, s.sentPacketHandler, s.retransmissionQueue, cs, s.framer, &s.receivedPacketHandler, s.datagramQueue, s.perspective, s.qlogger)
+	pp := newPacketPacker(srcConnID, s.connIDManager.Get, s.cryptoStreamManager, s.sentPacketHandler, s.retransmissionQueue, cs, s.framer, &s.receivedPacketHandler, s.datagramQueue, s.perspective, s.qlogger)
+	pp.mimicShape = conf.mimicChrome() // Chrome-shaped Initial packet numbers
+	s.packer = pp
 	if token != nil {
 		s.packer.SetToken(token.data)
 	}

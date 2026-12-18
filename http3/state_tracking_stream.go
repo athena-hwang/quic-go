@@ -190,6 +190,7 @@ start:
 	s.mx.Lock()
 	if len(s.queue) > 0 {
 		data := s.queue[0]
+		s.queue[0] = nil // don't pin a delivered datagram in the backing array
 		s.queue = s.queue[1:]
 		s.mx.Unlock()
 		return data, nil

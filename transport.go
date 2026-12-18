@@ -268,11 +268,16 @@ func (t *Transport) dial(ctx context.Context, addr net.Addr, host string, tlsCon
 	conf = populateConfig(conf)
 	tlsConf = tlsConf.Clone()
 	setTLSConfigServerName(tlsConf, addr, host)
+	// Chrome's first Initial packet uses packet number 1, not 0.
+	var initialPacketNumber protocol.PacketNumber
+	if conf.mimicChrome() {
+		initialPacketNumber = 1
+	}
 	return t.doDial(ctx,
 		newSendConn(t.conn, addr, udp.PacketInfo{}, utils.DefaultLogger),
 		tlsConf,
 		conf,
-		0,
+		initialPacketNumber,
 		false,
 		use0RTT,
 		conf.Versions[0],
@@ -293,7 +298,14 @@ func (t *Transport) doDial(
 	if err != nil {
 		return nil, err
 	}
-	destConnID, err := generateConnectionIDForInitial()
+	var destConnID protocol.ConnectionID
+	if config.mimicChrome() {
+		// Chrome uses a fixed 8-byte initial destination connection ID, not
+		// quic-go's random 8-20 byte one.
+		destConnID, err = protocol.GenerateConnectionID(protocol.MinConnectionIDLenInitial)
+	} else {
+		destConnID, err = generateConnectionIDForInitial()
+	}
 	if err != nil {
 		return nil, err
 	}

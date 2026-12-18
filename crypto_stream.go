@@ -157,14 +157,19 @@ func (s *initialCryptoStream) Write(p []byte) (int, error) {
 			return len(p), nil
 		}
 		s.end = protocol.ByteCount(len(s.writeBuf))
-		s.cuts[0].start = protocol.ByteCount(sniPos + sniLen/2) // right in the middle
-		s.cuts[0].end = protocol.ByteCount(sniPos + sniLen)
+		n := 0
+		if sniPos >= 0 {
+			s.cuts[n].start = protocol.ByteCount(sniPos + sniLen/2) // right in the middle
+			s.cuts[n].end = protocol.ByteCount(sniPos + sniLen)
+			n++
+		}
 		if echPos > 0 {
 			// ECH extension found, cut the ECH extension type value (a uint16) in half
 			start := protocol.ByteCount(echPos + 1)
-			s.cuts[1].start = start
+			s.cuts[n].start = start
 			// cut somewhere (16 bytes), most likely in the ECH extension value
-			s.cuts[1].end = min(start+16, s.end)
+			s.cuts[n].end = min(start+16, s.end)
+			n++
 		}
 		slices.SortFunc(s.cuts[:], func(a, b clientHelloCut) int {
 			if a.start == protocol.InvalidByteCount {

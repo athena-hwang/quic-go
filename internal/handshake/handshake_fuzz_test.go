@@ -262,6 +262,7 @@ func fuzzRunHandshake(
 		protocol.ConnectionID{},
 		clientTP,
 		clientConf,
+		nil,
 		enable0RTTClient,
 		&utils.RTTStats{},
 		nil,

@@ -24,9 +24,25 @@ var QUICVersionContextKey = &quicVersionContextKey{}
 
 const clientSessionStateRevision = 5
 
+// qConn is the subset of crypto/tls' *QUICConn that cryptoSetup drives. The
+// stdlib server and default client satisfy it directly; the uTLS-backed client
+// (utlsClientConn) satisfies it through translation.
+type qConn interface {
+	Start(context.Context) error
+	NextEvent() tls.QUICEvent
+	HandleData(tls.QUICEncryptionLevel, []byte) error
+	SendSessionTicket(tls.QUICSessionTicketOptions) error
+	StoreSession(*tls.SessionState) error
+	ConnectionState() tls.ConnectionState
+	SetTransportParameters([]byte)
+	Close() error
+}
+
+var _ qConn = (*tls.QUICConn)(nil)
+
 type cryptoSetup struct {
 	tlsConf *tls.Config
-	conn    *tls.QUICConn
+	conn    qConn
 
 	events []Event
 
@@ -70,6 +86,7 @@ func NewCryptoSetupClient(
 	connID protocol.ConnectionID,
 	tp *wire.TransportParameters,
 	tlsConf *tls.Config,
+	getSpec func() (*ClientHelloSpec, error),
 	enable0RTT bool,
 	rttStats *utils.RTTStats,
 	qlogger qlogwriter.Recorder,
@@ -90,11 +107,13 @@ func NewCryptoSetupClient(
 	cs.tlsConf = tlsConf
 	cs.allow0RTT = enable0RTT
 
-	cs.conn = tls.QUICClient(&tls.QUICConfig{
-		TLSConfig:           tlsConf,
-		EnableSessionEvents: true,
-	})
-	cs.conn.SetTransportParameters(cs.ourParams.Marshal(protocol.PerspectiveClient))
+	ourTP := cs.ourParams.Marshal(protocol.PerspectiveClient)
+	if getSpec != nil {
+		cs.conn = newSpecClientConn(tlsConf, ourTP, getSpec)
+	} else {
+		cs.conn = tls.QUICClient(&tls.QUICConfig{TLSConfig: tlsConf, EnableSessionEvents: true})
+	}
+	cs.conn.SetTransportParameters(ourTP)
 
 	return cs
 }

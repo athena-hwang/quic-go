@@ -12,8 +12,12 @@ import (
 )
 
 const (
-	// tsubasa: a tunnel bursts a run of datagrams at a time, which overflowed
-	// the upstream 32/128 at a few hundred Mbit/s and was lost as channel loss.
+	// tsubasa: a tunnel bursts a run of datagrams at a time. The send queue
+	// backpressures (Add blocks) rather than drops, so the deeper 256 keeps the
+	// tunnel's sender from stalling against quic-go's pacing under a burst, not
+	// from losing anything. The receive queue does drop when full, and at a few
+	// hundred Mbit/s the upstream 128 overflowed and the tunnel took the drops as
+	// channel loss; 4096 holds a burst until Receive drains it.
 	maxDatagramSendQueueLen = 256
 	maxDatagramRcvQueueLen  = 4096
 )
@@ -48,7 +52,7 @@ func newDatagramQueue(hasData func(), logger utils.Logger, qlogger qlogwriter.Re
 }
 
 // Add queues a new DATAGRAM frame for sending.
-// Up to 32 DATAGRAM frames will be queued.
+// Up to maxDatagramSendQueueLen DATAGRAM frames will be queued.
 // Once that limit is reached, Add blocks until the queue size has reduced.
 func (h *datagramQueue) Add(f *wire.DatagramFrame) error {
 	h.sendMx.Lock()
@@ -143,6 +147,7 @@ func (h *datagramQueue) Receive(ctx context.Context) ([]byte, error) {
 		h.rcvMx.Lock()
 		if len(h.rcvQueue) > 0 {
 			data := h.rcvQueue[0]
+			h.rcvQueue[0] = nil // don't pin a delivered datagram in the backing array
 			h.rcvQueue = h.rcvQueue[1:]
 			h.rcvMx.Unlock()
 			return data, nil

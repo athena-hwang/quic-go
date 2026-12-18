@@ -22,8 +22,20 @@ func (c *Config) maxRetryTokenAge() time.Duration {
 	return c.handshakeTimeout()
 }
 
+// chromeInitialPacketSize is the size of Chrome's Initial datagrams.
+const chromeInitialPacketSize = 1250
+
+// mimicChrome reports whether the client shapes its QUIC handshake like Chrome:
+// a ClientHello spec implies the matching packet-level shaping (1250-byte
+// Initials unless InitialPacketSize is set, 8-byte initial DCID, first packet
+// number 1, single-byte Initial packet numbers).
+func (c *Config) mimicChrome() bool { return c.GetClientHelloSpec != nil }
+
 func (c *Config) initialPacketSize() protocol.ByteCount {
 	if c.InitialPacketSize == 0 {
+		if c.mimicChrome() {
+			return chromeInitialPacketSize
+		}
 		return protocol.InitialPacketSize
 	}
 	return protocol.ByteCount(c.InitialPacketSize)
@@ -110,6 +122,7 @@ func populateConfig(config *Config) *Config {
 	}
 	return &Config{
 		GetConfigForClient:               config.GetConfigForClient,
+		GetClientHelloSpec:               config.GetClientHelloSpec,
 		Versions:                         versions,
 		HandshakeIdleTimeout:             handshakeIdleTimeout,
 		MaxIdleTimeout:                   idleTimeout,

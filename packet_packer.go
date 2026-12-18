@@ -145,6 +145,10 @@ type packetPacker struct {
 
 	numNonAckElicitingAcks int
 	qlogger                qlogwriter.Recorder
+
+	// mimicShape makes the client encode the Initial packet number in a single
+	// byte, as Chrome does, instead of quic-go's two-byte minimum.
+	mimicShape bool
 }
 
 var _ packer = &packetPacker{}
@@ -916,6 +920,9 @@ func (p *packetPacker) PackPathProbePacket(connID protocol.ConnectionID, frames 
 
 func (p *packetPacker) getLongHeader(encLevel protocol.EncryptionLevel, v protocol.Version) *wire.ExtendedHeader {
 	pn, pnLen := p.pnManager.PeekPacketNumber(encLevel.PacketNumberSpace())
+	if p.mimicShape && encLevel == protocol.EncryptionInitial && pn < 127 && pnLen > protocol.PacketNumberLen1 {
+		pnLen = protocol.PacketNumberLen1
+	}
 	hdr := &wire.ExtendedHeader{
 		PacketNumber:    pn,
 		PacketNumberLen: pnLen,

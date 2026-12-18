@@ -19,6 +19,10 @@ type StreamID = protocol.StreamID
 // A Version is a QUIC version number.
 type Version = protocol.Version
 
+// A ClientHelloSpec describes a TLS ClientHello for client-side mimicry.
+// See Config.GetClientHelloSpec.
+type ClientHelloSpec = handshake.ClientHelloSpec
+
 const (
 	// Version1 is RFC 9000
 	Version1 = protocol.Version1
@@ -107,6 +111,11 @@ type Config struct {
 	// GetConfigForClient is called for incoming connections.
 	// If the error is not nil, the connection attempt is refused.
 	GetConfigForClient func(info *ClientInfo) (*Config, error)
+	// GetClientHelloSpec, if set, makes the client build its TLS ClientHello from
+	// the returned spec via uTLS (for traffic-shape mimicry) instead of the Go
+	// standard library. Ignored by servers. The connection's own transport
+	// parameters are always used; only the TLS half follows the spec.
+	GetClientHelloSpec func() (*ClientHelloSpec, error)
 	// The QUIC versions that can be negotiated.
 	// If not set, it uses all versions available.
 	Versions []Version
