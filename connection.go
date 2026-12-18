@@ -713,6 +713,14 @@ runLoop:
 					c.connIDManager.SwitchToPath(id)
 					c.switchToNewPath(tr, now)
 				}
+				for {
+					req, ok := pm.nextDeregister()
+					if !ok {
+						break
+					}
+					c.connIDGenerator.RemoveConnRunner((*packetHandlerMap)(req.tr))
+					close(req.done)
+				}
 			}
 		}
 
@@ -3298,6 +3306,22 @@ func (c *Conn) AddPath(t *Transport) (*Path, error) {
 			}
 		},
 	), nil
+}
+
+// DeregisterPathTransport takes a retired path's Transport out of this
+// connection, so closing that Transport (to free its socket) no longer destroys
+// the connection. Call it after the path's Path.Close and before Transport.Close.
+// It blocks until the run loop has done the removal. (tsubasa fork)
+func (c *Conn) DeregisterPathTransport(t *Transport) {
+	pm := c.pathManagerOutgoing.Load()
+	if pm == nil {
+		return
+	}
+	done := pm.enqueueDeregister(t)
+	select {
+	case <-done:
+	case <-c.Context().Done():
+	}
 }
 
 // HandshakeComplete blocks until the handshake completes (or fails).

@@ -127,6 +127,7 @@ type pathManagerOutgoing struct {
 	paths          map[pathID]*pathOutgoing
 	nextPathID     pathID
 	pathToSwitchTo *pathOutgoing
+	toDeregister   []deregReq
 }
 
 // newPathManagerOutgoing creates a new pathManagerOutgoing object. This
@@ -230,6 +231,36 @@ func (pm *pathManagerOutgoing) NewPath(t *Transport, initialRTT time.Duration, e
 		initialRTT:  initialRTT,
 		abandon:     make(chan struct{}),
 	}
+}
+
+// deregReq asks the run loop to take the connection out of a retired path's
+// Transport so it can be closed. done is closed once that is finished.
+type deregReq struct {
+	tr   *Transport
+	done chan struct{}
+}
+
+// enqueueDeregister asks the run loop to deregister tr (tsubasa fork). The
+// returned channel is closed once the run loop has done it.
+func (pm *pathManagerOutgoing) enqueueDeregister(tr *Transport) <-chan struct{} {
+	done := make(chan struct{})
+	pm.mx.Lock()
+	pm.toDeregister = append(pm.toDeregister, deregReq{tr: tr, done: done})
+	pm.mx.Unlock()
+	pm.scheduleSending()
+	return done
+}
+
+// nextDeregister pops a pending deregistration, if any (tsubasa fork).
+func (pm *pathManagerOutgoing) nextDeregister() (deregReq, bool) {
+	pm.mx.Lock()
+	defer pm.mx.Unlock()
+	if len(pm.toDeregister) == 0 {
+		return deregReq{}, false
+	}
+	r := pm.toDeregister[0]
+	pm.toDeregister = pm.toDeregister[1:]
+	return r, true
 }
 
 func (pm *pathManagerOutgoing) NextPathToProbe() (_ protocol.ConnectionID, _ ackhandler.Frame, _ *Transport, hasPath bool) {

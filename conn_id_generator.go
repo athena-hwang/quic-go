@@ -217,3 +217,21 @@ func (m *connIDGenerator) AddConnRunner(runner connRunner, h *pathReceiver) bool
 	}
 	return true
 }
+
+// RemoveConnRunner takes this connection out of a path's Transport (a
+// connRunner): it removes the connection's connection IDs from that Transport's
+// packet handler map, so closing the Transport no longer destroys the
+// connection. It lets a retired path's Transport be torn down. Run-loop only,
+// like AddConnRunner (tsubasa fork).
+func (m *connIDGenerator) RemoveConnRunner(runner connRunner) {
+	if _, ok := m.connRunners[runner]; !ok {
+		return
+	}
+	delete(m.connRunners, runner)
+	if m.initialClientDestConnID.Valid() {
+		runner.Remove(m.initialClientDestConnID)
+	}
+	for _, connID := range m.activeSrcConnIDs {
+		runner.Remove(connID)
+	}
+}
