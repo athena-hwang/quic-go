@@ -61,7 +61,8 @@ func newUTLSClientConn(conf *stdtls.Config, ourTP []byte, getSpec func() (*Clien
 	// (h3 for a WebTransport/HTTP3 carrier); never the browser's h2/http1.1.
 	alpn := conf.NextProtos
 	haveALPN, haveTP := false, false
-	for i, ext := range spec.Extensions {
+	kept := spec.Extensions[:0]
+	for _, ext := range spec.Extensions {
 		switch e := ext.(type) {
 		case *utls.ALPNExtension:
 			e.AlpnProtocols = alpn
@@ -70,10 +71,20 @@ func newUTLSClientConn(conf *stdtls.Config, ourTP []byte, getSpec func() (*Clien
 			e.Versions = []uint16{utls.GREASE_PLACEHOLDER, utls.VersionTLS13}
 		case *utls.QUICTransportParametersExtension:
 			// quic-go's real parameters, not the template's values.
-			spec.Extensions[i] = tpExt
+			ext = tpExt
 			haveTP = true
+		case *utls.SupportedPointsExtension,
+			*utls.RenegotiationInfoExtension,
+			*utls.ExtendedMasterSecretExtension,
+			*utls.SessionTicketExtension:
+			// TLS 1.2-only extensions. QUIC mandates TLS 1.3, so they are dropped
+			// from any spec here, whatever profile it was cloned from, rather than
+			// each spec builder having to remember to.
+			continue
 		}
+		kept = append(kept, ext)
 	}
+	spec.Extensions = kept
 	if !haveALPN && len(alpn) > 0 {
 		spec.Extensions = append(spec.Extensions, &utls.ALPNExtension{AlpnProtocols: alpn})
 	}

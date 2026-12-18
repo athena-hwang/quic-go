@@ -116,6 +116,12 @@ type Config struct {
 	// standard library. Ignored by servers. The connection's own transport
 	// parameters are always used; only the TLS half follows the spec.
 	GetClientHelloSpec func() (*ClientHelloSpec, error)
+	// MimicQUICShape, if set, makes the client shape its QUIC packets like Chrome:
+	// a 1250-byte Initial (unless InitialPacketSize is set), an 8-byte initial
+	// destination connection ID, and first/Initial packet numbers encoded as
+	// Chrome's. Ignored by servers. Independent of GetClientHelloSpec (the TLS
+	// half), so either can be used alone.
+	MimicQUICShape bool
 	// The QUIC versions that can be negotiated.
 	// If not set, it uses all versions available.
 	Versions []Version
