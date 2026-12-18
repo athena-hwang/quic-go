@@ -9,7 +9,9 @@ import (
 	"github.com/quic-go/quic-go"
 )
 
-const streamDatagramQueueLen = 32
+// tsubasa: as large as the connection's receive queue, which it drains
+// (upstream 32 dropped a tunnel's bursts).
+const streamDatagramQueueLen = 4096
 
 // stateTrackingStream is an implementation of quic.Stream that delegates
 // to an underlying stream

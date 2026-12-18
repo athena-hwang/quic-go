@@ -12,8 +12,10 @@ import (
 )
 
 const (
-	maxDatagramSendQueueLen = 32
-	maxDatagramRcvQueueLen  = 128
+	// tsubasa: a tunnel bursts a run of datagrams at a time, which overflowed
+	// the upstream 32/128 at a few hundred Mbit/s and was lost as channel loss.
+	maxDatagramSendQueueLen = 256
+	maxDatagramRcvQueueLen  = 4096
 )
 
 type datagramQueue struct {
