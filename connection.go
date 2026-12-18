@@ -1328,12 +1328,19 @@ func (c *Conn) handleShortHeaderPacket(
 		return true, err
 	}
 	c.queueControlFrame(&wire.NewTokenFrame{Token: token})
-	initialPacketSize := protocol.ByteCount(cmp.Or(c.config.InitialPacketSize, protocol.MinInitialPacketSize))
-	c.sentPacketHandler.MigratedPath(p.rcvTime, initialPacketSize)
-	c.maxPayloadSizeEstimate.Store(uint32(estimateMaxPayloadSize(initialPacketSize)))
-	c.mtuDiscoverer.Reset(initialPacketSize, c.maxMTU())
-	if !c.config.DisablePathMTUDiscovery && c.conn.capabilities().DF {
-		c.mtuDiscoverer.Start(p.rcvTime)
+	// tsubasa: when only the peer's port changed (NAT rebinding, or a client
+	// hopping its source port) the network path is the same, so its congestion
+	// state, RTT and path MTU stay, as RFC 9000 section 9.4 allows. Restarting
+	// at 1200 bytes on every hop dropped the tunnel's larger datagrams until
+	// path-MTU discovery had run again, which under load it often did not.
+	if !onlyPortChanged(c.conn.RemoteAddr(), p.remoteAddr) {
+		initialPacketSize := protocol.ByteCount(cmp.Or(c.config.InitialPacketSize, protocol.MinInitialPacketSize))
+		c.sentPacketHandler.MigratedPath(p.rcvTime, initialPacketSize)
+		c.maxPayloadSizeEstimate.Store(uint32(estimateMaxPayloadSize(initialPacketSize)))
+		c.mtuDiscoverer.Reset(initialPacketSize, c.maxMTU())
+		if !c.config.DisablePathMTUDiscovery && c.conn.capabilities().DF {
+			c.mtuDiscoverer.Start(p.rcvTime)
+		}
 	}
 	c.conn.ChangeRemoteAddr(p.remoteAddr, p.info)
 	if c.qlogger != nil {
@@ -1841,6 +1848,14 @@ func (c *Conn) handleUnpackedLongHeaderPacket(
 	}
 	c.sentPacketHandler.ReceivedPacket(packet.encryptionLevel, rcvTime)
 	return c.receivedPacketHandler.ReceivedPacket(packet.hdr.PacketNumber, ecn, packet.encryptionLevel, rcvTime, isAckEliciting)
+}
+
+// onlyPortChanged reports whether two UDP addresses of the peer differ at most in
+// their port: the same host, so the same network path.
+func onlyPortChanged(a, b net.Addr) bool {
+	ua, ok := a.(*net.UDPAddr)
+	ub, ok2 := b.(*net.UDPAddr)
+	return ok && ok2 && ua.IP.Equal(ub.IP) && ua.Zone == ub.Zone
 }
 
 func (c *Conn) handleUnpackedShortHeaderPacket(
