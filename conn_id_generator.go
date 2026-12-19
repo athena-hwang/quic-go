@@ -234,4 +234,11 @@ func (m *connIDGenerator) RemoveConnRunner(runner connRunner) {
 	for _, connID := range m.activeSrcConnIDs {
 		runner.Remove(connID)
 	}
+	// tsubasa: the IDs waiting out their retirement are registered on every
+	// runner too; once this runner is gone RemoveRetiredConnIDs no longer
+	// reaches it, so take them off now. Left behind, closing the runner's
+	// Transport would destroy the connection through them.
+	for _, c := range m.connIDsToRetire {
+		runner.Remove(c.connID)
+	}
 }

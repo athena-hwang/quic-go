@@ -937,13 +937,22 @@ func (c *Conn) switchToNewPath(tr *Transport, now monotime.Time) {
 		}
 	}
 
-	initialPacketSize := protocol.ByteCount(cmp.Or(c.config.InitialPacketSize, protocol.MinInitialPacketSize))
-	c.sentPacketHandler.MigratedPath(now, initialPacketSize)
-	c.maxPayloadSizeEstimate.Store(uint32(estimateMaxPayloadSize(initialPacketSize)))
-	c.mtuDiscoverer.Reset(initialPacketSize, c.maxMTU())
+	// tsubasa: a new socket on the same local address (only its port differs,
+	// as when the client hops ports) is the same network path, so its
+	// congestion state, RTT and path MTU stay, as the server keeps them when
+	// only the client's port changed (handleShortHeaderPacket). Restarting at
+	// 1200 bytes on every hop dropped the tunnel's larger datagrams until
+	// path-MTU discovery had run again.
+	samePath := onlyPortChanged(c.conn.LocalAddr(), tr.conn.LocalAddr())
 	c.conn = newSendConn(tr.conn, c.conn.RemoteAddr(), udp.PacketInfo{}, utils.DefaultLogger) // TODO: find a better way
-	if !c.config.DisablePathMTUDiscovery && c.conn.capabilities().DF {
-		c.mtuDiscoverer.Start(now)
+	if !samePath {
+		initialPacketSize := protocol.ByteCount(cmp.Or(c.config.InitialPacketSize, protocol.MinInitialPacketSize))
+		c.sentPacketHandler.MigratedPath(now, initialPacketSize)
+		c.maxPayloadSizeEstimate.Store(uint32(estimateMaxPayloadSize(initialPacketSize)))
+		c.mtuDiscoverer.Reset(initialPacketSize, c.maxMTU())
+		if !c.config.DisablePathMTUDiscovery && c.conn.capabilities().DF {
+			c.mtuDiscoverer.Start(now)
+		}
 	}
 	c.sendQueue.Close()
 	c.sendQueue = newSendQueue(c.conn)

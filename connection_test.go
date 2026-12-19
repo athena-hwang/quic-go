@@ -3678,7 +3678,8 @@ func TestConnectionMigrationMTUDiscovery(t *testing.T) {
 			ping.Handler.OnAcked(ping.Frame)
 
 			conn := NewMockRawConn(mockCtrl)
-			conn.EXPECT().LocalAddr().Return(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4321})
+			// another local address: a different network path, so path MTU restarts
+			conn.EXPECT().LocalAddr().Return(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: 4321}).AnyTimes()
 			conn.EXPECT().Capabilities().Return(udp.Capabilities{DF: test.df}).AnyTimes()
 			sender.EXPECT().Close()
 			tc.conn.switchToNewPath(&Transport{conn: conn}, now)
@@ -3691,6 +3692,37 @@ func TestConnectionMigrationMTUDiscovery(t *testing.T) {
 			require.Equal(t, !test.disableMTU && test.df, tc.conn.mtuDiscoverer.ShouldSendProbe(now.Add(time.Hour)))
 		})
 	}
+}
+
+// tsubasa: a new socket on the same local address (only the port differs, as
+// when the client hops ports) keeps the path MTU it had found.
+func TestConnectionMigrationSameLocalAddressKeepsMTU(t *testing.T) {
+	mockCtrl := gomock.NewController(t)
+	sender := NewMockSender(mockCtrl)
+	tc := newClientTestConnection(t, mockCtrl,
+		&Config{EnableDatagrams: true},
+		false, connectionOptSender(sender), connectionOptHandshakeConfirmed(),
+	)
+	require.NoError(t, tc.conn.handleTransportParameters(&wire.TransportParameters{
+		InitialSourceConnectionID:       tc.destConnID,
+		OriginalDestinationConnectionID: tc.destConnID,
+		MaxUDPPayloadSize:               1456,
+		MaxDatagramFrameSize:            1456,
+	}))
+	tc.conn.applyTransportParameters()
+	now := monotime.Now()
+	ping, _ := tc.conn.mtuDiscoverer.GetPing(now)
+	ping.Handler.OnAcked(ping.Frame)
+	before := tc.conn.mtuDiscoverer.CurrentSize()
+	require.Greater(t, before, protocol.ByteCount(protocol.MinInitialPacketSize))
+
+	conn := NewMockRawConn(mockCtrl)
+	conn.EXPECT().LocalAddr().Return(&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4321}).AnyTimes()
+	conn.EXPECT().Capabilities().Return(udp.Capabilities{DF: true}).AnyTimes()
+	sender.EXPECT().Close()
+	tc.conn.switchToNewPath(&Transport{conn: conn}, now)
+	defer tc.conn.sendQueue.Close()
+	require.Equal(t, before, tc.conn.mtuDiscoverer.CurrentSize())
 }
 
 func TestConnectionPathChallengeTrackingLimit(t *testing.T) {
